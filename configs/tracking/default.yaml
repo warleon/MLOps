@@ -1,0 +1,4 @@
+mlflow:
+  tracking_uri: ${oc.env:MLFLOW_TRACKING_URI,http://localhost:5000}
+  experiment_name: mlops-template
+  run_name: null

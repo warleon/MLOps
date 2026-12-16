@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Start/stop/check/ssh into the remote training box.
+# Configure via .env (REMOTE_HOST, EC2_INSTANCE_ID, AWS_PROFILE, AWS_REGION) —
+# none of this is hardcoded, so it works for any EC2 instance + any SSH alias.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+[ -f .env ] && set -a && source .env && set +a
+
+REMOTE_HOST="${REMOTE_HOST:-anthony-gpu}"
+AWS_PROFILE="${AWS_PROFILE:?set AWS_PROFILE in .env}"
+AWS_REGION="${AWS_REGION:?set AWS_REGION in .env}"
+EC2_INSTANCE_ID="${EC2_INSTANCE_ID:?set EC2_INSTANCE_ID in .env}"
+export AWS_PROFILE AWS_REGION
+
+case "${1:-}" in
+  start)
+    aws ec2 start-instances --instance-ids "$EC2_INSTANCE_ID" >/dev/null
+    aws ec2 wait instance-running --instance-ids "$EC2_INSTANCE_ID"
+    aws ec2 describe-instances --instance-ids "$EC2_INSTANCE_ID" \
+      --query 'Reservations[0].Instances[0].{PrivateIp:PrivateIpAddress,PublicIp:PublicIpAddress,InstanceType:InstanceType,AZ:Placement.AvailabilityZone}' \
+      --output table
+    echo "running — give it ~1 min, then: ./scripts/gpu ssh"
+    ;;
+  stop)
+    aws ec2 stop-instances --instance-ids "$EC2_INSTANCE_ID" >/dev/null
+    echo "stopping"
+    ;;
+  status)
+    aws ec2 describe-instances --instance-ids "$EC2_INSTANCE_ID" \
+      --query 'Reservations[0].Instances[0].State.Name' --output text
+    ;;
+  ssh)
+    shift
+    ssh "$REMOTE_HOST" "$@"
+    ;;
+  *)
+    echo "usage: $(basename "$0") start|stop|status|ssh [cmd...]"
+    exit 1
+    ;;
+esac

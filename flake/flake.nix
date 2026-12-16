@@ -39,6 +39,10 @@
           # interpreters under its default install dir (~/.local/share/uv/python).
           UV_PYTHON_PREFERENCE = "only-managed";
           UV_PYTHON_DOWNLOADS = "automatic";
+
+          # Matches requires-python in macanudo/entrenamiento/pyproject.toml,
+          # so the uv-managed interpreter stays compatible with the remote machine.
+          UV_PYTHON = "3.13";
         };
 
         shellHook = ''

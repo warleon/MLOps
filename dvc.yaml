@@ -1,0 +1,22 @@
+stages:
+  train:
+    cmd: uv run python -m mlops.train
+    deps:
+      - src/mlops
+      - configs
+    params:
+      - configs/data/default.yaml:
+      - configs/model/resnet18.yaml:
+      - configs/augmentation/default.yaml:
+      - configs/training/default.yaml:
+    outs:
+      - outputs/checkpoints/model.pt:
+          persist: true
+
+  evaluate:
+    cmd: uv run python -m mlops.evaluate
+    deps:
+      - src/mlops/evaluate.py
+      - outputs/checkpoints/model.pt
+    params:
+      - configs/data/default.yaml:

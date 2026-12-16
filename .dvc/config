@@ -1,0 +1,6 @@
+[core]
+    analytics = false
+    remote = storage
+['remote "storage"']
+    url = s3://mlops-dvc/data
+    endpointurl = ${AWS_ENDPOINT_URL}

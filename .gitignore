@@ -1,2 +1,16 @@
 .direnv
+.venv
 
+__pycache__/
+*.pyc
+
+.env
+
+# training outputs / experiment artifacts — tracked via MLflow + DVC instead
+outputs/
+mlruns/
+mlartifacts/
+*.db
+
+# raw/processed data — tracked via DVC (dvc.lock + .dvc files are kept)
+/data

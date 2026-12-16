@@ -1,0 +1,11 @@
+# name: synthetic (no real data needed, for smoke-testing) | image_folder (reads root/<split>/<class>/*.jpg)
+name: synthetic
+root: data/raw
+image_size: 64
+num_classes: 10
+batch_size: 32
+num_workers: 2
+
+synthetic:
+  train_samples: 512
+  val_samples: 128
