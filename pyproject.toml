@@ -22,6 +22,12 @@ notebook = [
     "ipykernel>=6.29.5",
     "matplotlib>=3.9.0",
 ]
+# Only needed if MLFLOW_BACKEND_STORE_URI points at Postgres instead of the
+# sqlite default — see scripts/mlflow_server.sh. psycopg (v3), not psycopg2:
+# SQLAlchemy 2.1+'s default driver for a bare "postgresql://" URI is psycopg3.
+postgres = [
+    "psycopg[binary]>=3.1",
+]
 
 [build-system]
 requires = ["hatchling"]

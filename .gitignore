@@ -10,7 +10,8 @@ __pycache__/
 outputs/
 mlruns/
 mlartifacts/
+.mlflow/
 *.db
 
-# raw/processed data — tracked via DVC (dvc.lock + .dvc files are kept)
-/data
+# raw/processed data — `dvc add` maintains its own .gitignore entries next
+# to whatever you add, so the small .dvc pointer files still get committed.

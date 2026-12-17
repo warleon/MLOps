@@ -16,8 +16,9 @@ src/mlops/
   train.py          entrypoint: python -m mlops.train
   evaluate.py       entrypoint: python -m mlops.evaluate
 dvc.yaml            train -> evaluate pipeline
-docker-compose.mlflow.yml   self-hosted MLflow tracking server
+scripts/mlflow_server.sh   runs the MLflow tracking server from this project's own venv
 scripts/            remote GPU start/stop/ssh/sync/train
+examples/           runnable demo of every feature below — see examples/README.md
 Makefile            shortcuts for all of the above
 ```
 
@@ -34,10 +35,15 @@ Makefile            shortcuts for all of the above
    `s3://$DVC_S3_BUCKET/data` with the endpoint/credentials above. Edit
    `.dvc/config`'s `url` if your bucket/prefix differs.
 3. `make sync` (or `uv sync --extra notebook`) to install dependencies.
-4. Start the MLflow tracking server: `make mlflow-up` (runs on whichever machine
-   you run it on — laptop, a small VM, or the GPU box itself). Visit
-   `http://localhost:5000` (or that machine's address) to see live metric charts,
-   params, and the model registry as runs come in.
+4. Start the MLflow tracking server: `make mlflow-up` (backgrounds it via
+   `scripts/mlflow_server.sh`, logs to `.mlflow/server.log`; check it with
+   `make mlflow-status`, stop it with `make mlflow-down`). It runs `mlflow
+   server` from this project's own venv —
+   same mlflow version your training code imports, nothing separate to keep in
+   sync. Runs on whichever machine you start it on — laptop, a small VM, or
+   the GPU box itself. Visit `http://localhost:5000` (or that machine's
+   address) to see live metric charts, params, and the model registry as runs
+   come in.
 
 ## Day-to-day operation
 
@@ -92,54 +98,66 @@ runs — those go through `mlops.train`, not notebooks, so results stay reproduc
 
 ## MLflow backend store: sqlite vs. Postgres
 
-The default (`docker compose -f docker-compose.mlflow.yml up -d`) uses sqlite
-on a Docker volume — simplest option, fine for one person. MLflow's backend
-store is SQLAlchemy-based, so Postgres/MySQL/sqlite/mssql are the only options;
-**MongoDB is not supported**, there's no way to point it at a Mongo instance.
+The default (`make mlflow-up`) uses sqlite at `.mlflow/mlflow.db` — simplest
+option, fine for one person. MLflow's backend store is SQLAlchemy-based, so
+Postgres/MySQL/sqlite/mssql are the only options; **MongoDB is not supported**,
+there's no way to point it at a Mongo instance.
 
-For a server more than one person relies on, use Postgres instead — either:
-- **Bundled**: `docker compose -f docker-compose.mlflow.yml --profile with-db up -d`
-  with `POSTGRES_PASSWORD` set in `.env`, then set
-  `MLFLOW_BACKEND_STORE_URI=postgresql://mlflow:<password>@postgres:5432/mlflow`.
-- **External/managed** (e.g. a database Dokploy provisions for you): leave the
-  `with-db` profile off and set `MLFLOW_BACKEND_STORE_URI` to that database's
-  connection string directly.
+For a server more than one person relies on, use Postgres instead:
+1. `uv sync --extra postgres` (installs `psycopg2-binary`, otherwise unused).
+2. Get a Postgres instance — `docker compose -f docker-compose.postgres.yml up -d`
+   for a local one (set `POSTGRES_PASSWORD` in `.env` first), or point at any
+   managed instance (e.g. one a deploy platform provisions for you).
+3. Set `MLFLOW_BACKEND_STORE_URI=postgresql://mlflow:<password>@<host>:5432/mlflow`
+   in `.env` before running `make mlflow-up`.
 
 A sqlite-file-synced-to-S3-on-shutdown approach is technically possible but
 not implemented here: it loses anything written since the last sync on a
 crash (vs. a clean shutdown), and breaks outright with more than one MLflow
-replica writing the same file. Postgres removes both problems for about the
+process writing the same file. Postgres removes both problems for about the
 same setup effort once you're running this as an always-on service rather
 than disposable local dev.
 
-## Deploying the MLflow server on Dokploy (separate from the GPU box)
+## Deploying the MLflow server elsewhere (separate from the GPU box)
 
 The GPU box should stay dedicated to training — it gets stopped/started on
 demand and shouldn't be where your experiment history lives. Running the
-MLflow server as a standalone Dokploy app on a different, always-on host
-keeps tracking data available even while the GPU box is off.
+MLflow server as a standalone always-on service on a different host keeps
+tracking data available even while the GPU box is off.
 
-1. Push this repo (or at least `docker-compose.mlflow.yml` and `docker/mlflow/`)
-   to a git remote Dokploy can pull from.
-2. In Dokploy: create an Application of type **Compose**, point it at the repo
-   + branch, and set the compose file path to `docker-compose.mlflow.yml`.
-3. Pick a backend store:
-   - Use Dokploy's **Databases** tab to provision a Postgres instance, then set
-     `MLFLOW_BACKEND_STORE_URI` (in this app's Environment tab) to the internal
-     connection string Dokploy gives you — don't enable the `with-db` profile
-     in that case, you don't need the bundled Postgres too.
-   - Or enable the `with-db` profile for the bundled Postgres and set
-     `POSTGRES_PASSWORD` instead.
-4. Add every other variable from `.env.example` (`AWS_ACCESS_KEY_ID`,
-   `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL`, `AWS_REGION`, `DVC_S3_BUCKET`)
-   to the app's Environment Variables.
-5. Expose it through Dokploy's **Domains** tab (routes via its built-in Traefik
-   proxy, with automatic HTTPS) rather than relying on the raw `5000:5000` port
-   mapping — that mapping is for local `docker compose` testing, not for how
-   you'd want this reachable from the internet.
-6. Deploy. The `mlflow-data` / `mlflow-postgres` named volumes persist across
-   redeploys of the same app; they're only lost if you delete the app or the
-   volume directly.
+Since it's just `uv run mlflow server` from this project's own venv (see
+`scripts/mlflow_server.sh`), any host that can run this repo works — no
+custom Docker image required. On a platform like **Dokploy** that deploys
+from a git repo:
+
+1. Push this repo to a git remote Dokploy can pull from.
+2. Create an Application pointed at the repo + branch. If Dokploy's Nixpacks
+   builder detects the `pyproject.toml`/`uv.lock` and installs `uv` itself,
+   set the **start command** to `./scripts/mlflow_server.sh`. If it doesn't
+   detect `uv`, give it a minimal Dockerfile instead:
+   ```dockerfile
+   FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+   WORKDIR /app
+   COPY . .
+   RUN uv sync --frozen --extra postgres
+   CMD ["./scripts/mlflow_server.sh"]
+   ```
+   either way, the mlflow version comes from this repo's own `uv.lock` —
+   nothing hand-pinned separately to drift out of sync.
+3. Pick a backend store (see above): a managed Postgres Dokploy provisions
+   (its **Databases** tab), or skip this for the sqlite default if you're
+   fine with one process owning the data.
+4. Add every variable from `.env.example` (`AWS_ACCESS_KEY_ID`,
+   `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL`, `AWS_REGION`, `DVC_S3_BUCKET`,
+   and `MLFLOW_BACKEND_STORE_URI` if using Postgres) to the app's Environment
+   Variables.
+5. Expose port 5000 through Dokploy's **Domains** tab (its built-in Traefik
+   proxy, with automatic HTTPS) rather than opening the port directly on the
+   host firewall.
+6. Deploy. If you're on sqlite, make sure whatever persistent volume/disk
+   Dokploy gives the app covers `.mlflow/` — otherwise a redeploy loses the
+   database. Postgres avoids this entirely since the data lives outside the
+   app's own filesystem.
 7. Update `MLFLOW_TRACKING_URI` in `.env` — on your laptop and on the GPU box
    — to the domain Dokploy gave this app (e.g. `https://mlflow.yourdomain.com`).
    Confirm the GPU box can actually reach it (security group / firewall rules);

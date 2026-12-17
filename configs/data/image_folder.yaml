@@ -1,0 +1,9 @@
+# Reads root/<split>/<class_name>/*.{jpg,jpeg,png,bmp}. See examples/04_make_toy_dataset.py
+# for a generator that produces a tiny dataset in this exact layout, and
+# examples/05_dvc_data_versioning.sh for versioning it with DVC.
+name: image_folder
+root: data/raw/toy_images
+image_size: 64
+num_classes: 3
+batch_size: 8
+num_workers: 0

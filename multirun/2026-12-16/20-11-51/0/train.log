@@ -1,0 +1,2 @@
+[2026-12-16 20:12:08,847][botocore.credentials][INFO] - Found credentials in environment variables.
+[2026-12-16 20:12:08,933][botocore.configprovider][INFO] - Found endpoint for s3 via: environment_global.

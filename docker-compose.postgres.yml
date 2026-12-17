@@ -1,0 +1,22 @@
+# Optional: a local Postgres for the MLflow backend store, if you want one
+# without provisioning a managed database. Not needed for the sqlite default.
+#
+#   docker compose -f docker-compose.postgres.yml up -d
+#
+# Then, with `postgres` extra installed (uv sync --extra postgres):
+#   MLFLOW_BACKEND_STORE_URI=postgresql://mlflow:<POSTGRES_PASSWORD>@localhost:5432/mlflow
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mlflow
+      POSTGRES_USER: mlflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "5432:5432"
+    volumes:
+      - mlflow-postgres:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  mlflow-postgres:

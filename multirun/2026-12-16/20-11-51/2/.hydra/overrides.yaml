@@ -1,0 +1,10 @@
+- tracking.mlflow.experiment_name=example-03-sweep
+- model=simple_cnn
+- training.lr=0.001
+- training.epochs=3
+- training.device=cpu
+- training.log_every=1
+- data.synthetic.train_samples=32
+- data.synthetic.val_samples=16
+- data.batch_size=16
+- data.num_workers=0

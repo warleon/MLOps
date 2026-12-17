@@ -1,0 +1,251 @@
+hydra:
+  run:
+    dir: outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    subdir: ${hydra.job.num}
+  launcher:
+    _target_: hydra._internal.core_plugins.basic_launcher.BasicLauncher
+  sweeper:
+    _target_: hydra._internal.core_plugins.basic_sweeper.BasicSweeper
+    max_batch_size: null
+    params: null
+  help:
+    app_name: ${hydra.job.name}
+    header: '${hydra.help.app_name} is powered by Hydra.
+
+      '
+    footer: 'Powered by Hydra (https://hydra.cc)
+
+      Use --hydra-help to view Hydra specific help
+
+      '
+    template: '${hydra.help.header}
+
+      == Configuration groups ==
+
+      Compose your configuration from those groups (group=option)
+
+
+      $APP_CONFIG_GROUPS
+
+
+      == Config ==
+
+      Override anything in the config (foo.bar=value)
+
+
+      $CONFIG
+
+
+      ${hydra.help.footer}
+
+      '
+  hydra_help:
+    template: 'Hydra (${hydra.runtime.version})
+
+      See https://hydra.cc for more info.
+
+
+      == Flags ==
+
+      $FLAGS_HELP
+
+
+      == Configuration groups ==
+
+      Compose your configuration from those groups (For example, append hydra/job_logging=disabled
+      to command line)
+
+
+      $HYDRA_CONFIG_GROUPS
+
+
+      Use ''--cfg hydra'' to Show the Hydra config.
+
+      '
+    hydra_help: ???
+  hydra_logging:
+    version: 1
+    formatters:
+      simple:
+        format: '[%(asctime)s][HYDRA] %(message)s'
+    handlers:
+      console:
+        class: logging.StreamHandler
+        formatter: simple
+        stream: ext://sys.stdout
+    root:
+      level: INFO
+      handlers:
+      - console
+    loggers:
+      logging_example:
+        level: DEBUG
+    disable_existing_loggers: false
+  job_logging:
+    version: 1
+    formatters:
+      simple:
+        format: '[%(asctime)s][%(name)s][%(levelname)s] - %(message)s'
+    handlers:
+      console:
+        class: logging.StreamHandler
+        formatter: simple
+        stream: ext://sys.stdout
+      file:
+        class: logging.FileHandler
+        formatter: simple
+        filename: ${hydra.runtime.output_dir}/${hydra.job.name}.log
+    root:
+      level: INFO
+      handlers:
+      - console
+      - file
+    disable_existing_loggers: false
+  env: {}
+  mode: MULTIRUN
+  searchpath: []
+  callbacks: {}
+  output_subdir: .hydra
+  overrides:
+    hydra:
+    - hydra.mode=MULTIRUN
+    task:
+    - tracking.mlflow.experiment_name=example-03-sweep
+    - model=resnet18,simple_cnn
+    - training.lr=0.001,0.01
+    - training.epochs=3
+    - training.device=cpu
+    - training.log_every=1
+    - data.synthetic.train_samples=32
+    - data.synthetic.val_samples=16
+    - data.batch_size=16
+    - data.num_workers=0
+  job:
+    name: train
+    chdir: false
+    override_dirname: data.batch_size=16,data.num_workers=0,data.synthetic.train_samples=32,data.synthetic.val_samples=16,model=resnet18,simple_cnn,tracking.mlflow.experiment_name=example-03-sweep,training.device=cpu,training.epochs=3,training.log_every=1,training.lr=0.001,0.01
+    id: ???
+    num: ???
+    config_name: config
+    env_set: {}
+    env_copy: []
+    config:
+      override_dirname:
+        kv_sep: '='
+        item_sep: ','
+        exclude_keys: []
+  runtime:
+    version: 1.3.8
+    version_base: '1.3'
+    cwd: /home/warleon/Projects/warleon/MLOps
+    config_sources:
+    - path: hydra.conf
+      schema: pkg
+      provider: hydra
+    - path: /home/warleon/Projects/warleon/MLOps/configs
+      schema: file
+      provider: main
+    - path: ''
+      schema: structured
+      provider: schema
+    output_dir: ???
+    choices:
+      tracking: default
+      training: default
+      augmentation: default
+      model: resnet18
+      data: default
+      hydra/env: default
+      hydra/callbacks: null
+      hydra/job_logging: default
+      hydra/hydra_logging: default
+      hydra/hydra_help: default
+      hydra/help: default
+      hydra/sweeper: basic
+      hydra/launcher: basic
+      hydra/output: default
+  verbose: false
+data:
+  name: synthetic
+  root: data/raw
+  image_size: 64
+  num_classes: 10
+  batch_size: 16
+  num_workers: 0
+  synthetic:
+    train_samples: 32
+    val_samples: 16
+model:
+  name: resnet18
+  pretrained: false
+  num_classes: ${data.num_classes}
+augmentation:
+  stages:
+  - epoch_start: 0
+    transforms:
+    - name: HorizontalFlip
+      params:
+        p: 0.5
+    - name: RandomBrightnessContrast
+      params:
+        p: 0.2
+    - name: Normalize
+      params:
+        mean:
+        - 0.485
+        - 0.456
+        - 0.406
+        std:
+        - 0.229
+        - 0.224
+        - 0.225
+  - epoch_start: 10
+    transforms:
+    - name: HorizontalFlip
+      params:
+        p: 0.5
+    - name: ShiftScaleRotate
+      params:
+        shift_limit: 0.05
+        scale_limit: 0.1
+        rotate_limit: 15
+        p: 0.5
+    - name: RandomBrightnessContrast
+      params:
+        p: 0.3
+    - name: CoarseDropout
+      params:
+        num_holes_range:
+        - 1
+        - 4
+        hole_height_range:
+        - 0.05
+        - 0.15
+        hole_width_range:
+        - 0.05
+        - 0.15
+        p: 0.3
+    - name: Normalize
+      params:
+        mean:
+        - 0.485
+        - 0.456
+        - 0.406
+        std:
+        - 0.229
+        - 0.224
+        - 0.225
+training:
+  epochs: 3
+  lr: 0.001
+  device: cpu
+  checkpoint_dir: outputs/checkpoints
+  log_every: 1
+tracking:
+  mlflow:
+    tracking_uri: ${oc.env:MLFLOW_TRACKING_URI,http://localhost:5000}
+    experiment_name: example-03-sweep
+    run_name: null
+seed: 42
