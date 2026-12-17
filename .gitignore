@@ -15,3 +15,4 @@ mlartifacts/
 
 # raw/processed data — `dvc add` maintains its own .gitignore entries next
 # to whatever you add, so the small .dvc pointer files still get committed.
+data/
